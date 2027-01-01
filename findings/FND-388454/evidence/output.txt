@@ -1,0 +1,40 @@
+QUOTES
+bip-0341.mediawiki:68: must have length ''33 + 32m'', for a value of ''m'' that is an integer between 0 and 128<ref>'''Why is the Merkle path length limited to 128?''' The optimally space-efficient Merkle tree can be constructed based on the probabilities of the scripts in the leaves, using the Huffman algorithm. This algorithm will construct branches with lengths approximately equal to ''log<sub>2</sub>(1/probability)'', but to have branches longer than 128 you would need to have scripts with an execution chance below 1 in ''2<sup>128</sup>''. As that is our security bound, scripts that truly have such a low chance can probably be removed entirely.</ref>, inclusive
+bip-0341.mediawiki:70: Let ''v = c[0] & 0xfe'' and call it the ''leaf version''<ref>'''What constraints are there on the leaf version?''' First, the leaf version cannot be odd as ''c[0] & 0xfe'' will always be even, and cannot be ''0x50'' as that would result in ambiguity with the annex.
+bip-0341: def taproot_output_script(internal_pubkey, script_tree):
+bip-0341:     """Given a internal public key and a tree of scripts, compute the output script.
+bip-0341:     script_tree is either:
+bip-0341:      - a (leaf_version, script) tuple (leaf_version is 0xc0 for [[bip-0342.mediawiki|BIP342]] scripts)
+bip-0341:      - a list of two elements, each with the same structure as script_tree itself
+bip-0341:      - None
+bip-0341:     """
+bip-0341:     if script_tree is None:
+bip-0341:         h = bytes()
+bip-0341:     else:
+bip-0341:         _, h = taproot_tree_helper(script_tree)
+bip-0341:     _, output_pubkey = taproot_tweak_pubkey(internal_pubkey, h)
+bip-0341:     return bytes([0x51, 0x20]) + output_pubkey
+bip-0341: </source>
+bip-0341: def taproot_sign_script(internal_pubkey, script_tree, script_num, inputs):
+bip-0341:     info, h = taproot_tree_helper(script_tree)
+bip-0341:     (leaf_version, script), path = info[script_num]
+bip-0341:     output_pubkey_y_parity, _ = taproot_tweak_pubkey(internal_pubkey, h)
+bip-0341:     pubkey_data = bytes([output_pubkey_y_parity + leaf_version]) + internal_pubkey
+bip-0341:     return inputs + [script, pubkey_data + path]
+
+RUN
+leafver output raises ValueError 3 [-1, 256, 257] .. [-1, 256, 257]
+leafver ok 127 [0, 2, 4, 6, 8, 10] .. [250, 252, 254]
+leafver sign/validate FAIL Exception Q mismatch 127 [1, 3, 5, 7, 9, 11] .. [249, 251, 253]
+leafver key v= 1 [80] .. [80]
+leafver sign/validate FAIL ValueError bytes must be in range(0, 256) 1 [255] .. [255]
+tree [] -> RAISES IndexError list index out of range
+tree [a] -> RAISES IndexError list index out of range
+tree [a,b,c] -> 5120034b82f99dc515899b083c88c5d937efe7b550ccf571ee792bc4741e628f67af
+tree (a,b) -> RAISES TypeError 'tuple' object cannot be interpreted as an integer
+tree (list leaf) -> RAISES TypeError 'int' object is not subscriptable
+tree str -> RAISES RecursionError maximum recursion depth exceeded
+tree None in list -> RAISES TypeError 'NoneType' object is not subscriptable
+tree [a,None] -> RAISES TypeError 'NoneType' object is not subscriptable
+depth 128 -> script
+depth 129 -> RAISES Exception control length
